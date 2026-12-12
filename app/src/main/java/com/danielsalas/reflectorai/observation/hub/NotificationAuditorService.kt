@@ -2,21 +2,23 @@ package com.danielsalas.reflectorai.observation.hub
 
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import android.util.Log
+import com.danielsalas.reflectorai.observation.analysis.NotificationAnalyzer
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
-/**
- * Servicio de escucha de notificaciones para entender el contexto y las interacciones
- * del usuario en otras aplicaciones.
- */
+@AndroidEntryPoint
 class NotificationAuditorService : NotificationListenerService() {
+
+    @Inject lateinit var analyzer: NotificationAnalyzer
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         sbn?.let {
             val packageName = it.packageName
             val tickerText = it.notification.tickerText?.toString()
-            Log.d("ObservationHub", "Notificación recibida de $packageName: $tickerText")
-            // Aquí procesaremos la información para "aprender" los hábitos del usuario
+            val insight = analyzer.analyze(packageName, tickerText)
+            
+            // Aquí en el futuro actualizaremos el CreatureDNA basándonos en 'insight'
         }
     }
 }
