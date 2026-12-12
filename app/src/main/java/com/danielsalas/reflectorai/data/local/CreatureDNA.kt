@@ -7,8 +7,9 @@ import androidx.room.PrimaryKey
 data class CreatureDNA(
     @PrimaryKey val id: Int = 1,
     val name: String = "Reflector",
-    val identityPronoun: String = "elle", // "el", "ella", "elle", etc.
+    val identityPronoun: String = "elle",
     val genderIdentity: String = "no_definido",
+    val activationPhrase: String = "Hola Reflector", // Nueva configuración
     val curiosity: Float = 0.5f,
     val energy: Float = 0.5f,
     val empathy: Float = 0.5f,
