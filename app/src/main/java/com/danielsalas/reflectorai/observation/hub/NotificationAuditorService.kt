@@ -9,16 +9,16 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class NotificationAuditorService : NotificationListenerService() {
 
-    @Inject lateinit var analyzer: NotificationAnalyzer
+    @Inject lateinit var observationHub: ObservationHub
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         sbn?.let {
             val packageName = it.packageName
             val tickerText = it.notification.tickerText?.toString()
-            val insight = analyzer.analyze(packageName, tickerText)
             
-            // Aquí en el futuro actualizaremos el CreatureDNA basándonos en 'insight'
+            // Delegamos toda la lógica de aprendizaje al hub central
+            observationHub.processNotification(packageName, tickerText)
         }
     }
 }
