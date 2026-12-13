@@ -98,4 +98,25 @@
     <string name="assistant_saved_key_corrupt">No es pot desxifrar la clau desada. Elimina-la i torna-la a configurar.</string>
     <string name="assistant_multiple_actions">Només puc preparar una acció per missatge. Demana-les per separat.</string>
     <string name="assistant_local_request_too_long">Aquest missatge supera el límit local. Activa el suport al núvol o envia una versió més breu.</string>
+    <string name="voice_selection_title">Veu de resposta</string>
+    <string name="voice_selection_description">Tria una veu que el motor TTS instal·lat ofereixi per a aquest idioma. Algunes veus poden fer servir la xarxa; Android no proporciona una etiqueta de gènere estàndard.</string>
+    <string name="voice_selection_unavailable">No hi ha veus disponibles per a aquest idioma</string>
+    <string name="voice_requires_network">requereix xarxa</string>
+    <string name="voice_preview">Prova la veu</string>
+    <string name="voice_preview_text">Hola. Aquesta és una prova de veu.</string>
+    <string name="voice_selection_saved">S’ha seleccionat la veu.</string>
+    <string name="voice_selection_failed">No s’ha pogut seleccionar aquesta veu.</string>
+    <string name="assistant_alarm_started">Programaré una alarma per a les %1$s.</string>
+    <string name="assistant_event_started">Afegiré «%1$s» al teu calendari.</string>
+    <string name="assistant_alarm_scheduled">Alarma programada per a les %1$s.</string>
+    <string name="assistant_event_created">S’ha afegit «%1$s» al calendari.</string>
+    <string name="assistant_exact_alarm_permission_required">Per programar alarmes exactes, permet les alarmes i els recordatoris de ReflectorAI als Ajustos.</string>
+    <string name="assistant_notification_permission_required">Permet les notificacions per rebre avisos de les alarmes.</string>
+    <string name="assistant_calendar_permission_required">Permet l’accés al calendari per afegir-hi esdeveniments.</string>
+    <string name="assistant_no_writable_calendar">No hi ha cap calendari editable disponible.</string>
+    <string name="assistant_event_insert_failed">No s’ha pogut desar l’esdeveniment al calendari.</string>
+    <string name="assistant_action_execution_failed">No s’ha pogut completar l’acció.</string>
+    <string name="assistant_alarm_notification">És l’hora de l’alarma.</string>
+    <string name="assistant_alarm_channel">Alarmes de ReflectorAI</string>
+    <string name="assistant_alarm_channel_description">Avisos de les alarmes programades.</string>
 </resources>

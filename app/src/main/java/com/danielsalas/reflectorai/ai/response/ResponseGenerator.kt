@@ -109,7 +109,7 @@ class ResponseGenerator @Inject constructor(
                 appendLine("${message.role}: ${message.content.take(maximumChars)}")
             }
             appendLine(
-                """Respond naturally without repeating or quoting the user's message. For normal conversation, answer directly in plain text. For an alarm request, return only JSON: {"type":"alarm","hour":0,"minute":0,"label":"..."}. For a calendar event, return only JSON: {"type":"calendar_event","title":"...","start_at":"ISO-8601 with timezone offset","end_at":"ISO-8601 with timezone offset","description":"..."}. Never invent missing date or time details: ask a short follow-up question instead. The app will ask for confirmation before opening the Clock or Calendar app."""
+                """Respond naturally without repeating or quoting the user's message. For normal conversation, answer directly in plain text. For an alarm request, return only JSON: {"type":"alarm","hour":0,"minute":0,"label":"..."}. For a calendar event, return only JSON: {"type":"calendar_event","title":"...","start_at":"ISO-8601 with timezone offset","end_at":"ISO-8601 with timezone offset","description":"..."}. Never invent missing date or time details: ask a short follow-up question instead. The app will perform the requested action after any required Android permissions are granted."""
             )
         }
         val output = model.generateContent(prompt).candidates.firstOrNull()?.text?.trim()
@@ -348,11 +348,11 @@ class ResponseGenerator @Inject constructor(
     private fun actionAcknowledgement(action: AssistantAction): String =
         when (action) {
             is AssistantAction.SetAlarm -> context.getString(
-                R.string.assistant_alarm_prepared,
+                R.string.assistant_alarm_started,
                 "%02d:%02d".format(action.hour, action.minute)
             )
             is AssistantAction.CreateCalendarEvent -> context.getString(
-                R.string.assistant_event_prepared,
+                R.string.assistant_event_started,
                 action.title
             )
         }
@@ -361,9 +361,9 @@ class ResponseGenerator @Inject constructor(
         "You are a capable personal assistant. Reply in the user's selected language ($languageTag). " +
             "Answer the question or carry out a clearly requested supported action. Never echo, quote, " +
             "or merely confirm the user's words. Ask one concise follow-up question when essential " +
-            "information is missing. Supported actions are setting an alarm and preparing a calendar event. " +
+            "information is missing. Supported actions are setting an alarm and creating a calendar event. " +
             "For these requests, call the matching tool rather than replying as if it were done. Never claim " +
-            "an action completed; the app asks the user to confirm before opening another app. Return no more " +
+            "an action completed; the app will execute it after any required Android permissions are granted. Return no more " +
             "than one action per turn."
 
     private fun requestContext(languageTag: String): String =

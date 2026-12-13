@@ -30,4 +30,8 @@ class ConversationRepository @Inject constructor(
     }
 
     suspend fun clearHistory() = conversationDao.deleteAll()
+
+    suspend fun appendAssistantMessage(text: String) {
+        conversationDao.insert(ConversationMessage(role = "assistant", content = text))
+    }
 }

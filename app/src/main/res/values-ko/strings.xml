@@ -98,4 +98,25 @@
     <string name="assistant_saved_key_corrupt">저장된 키를 복호화할 수 없습니다. 키를 삭제하고 다시 설정하세요.</string>
     <string name="assistant_multiple_actions">메시지 하나당 작업 하나만 준비할 수 있습니다. 작업을 나누어 요청하세요.</string>
     <string name="assistant_local_request_too_long">메시지가 로컬 한도를 초과했습니다. 클라우드 대체 기능을 켜거나 더 짧게 입력하세요.</string>
+    <string name="voice_selection_title">응답 음성</string>
+    <string name="voice_selection_description">설치된 TTS 엔진이 이 언어에 제공하는 음성을 선택하세요. 일부 음성은 네트워크를 사용할 수 있으며 Android는 표준 성별 정보를 제공하지 않습니다.</string>
+    <string name="voice_selection_unavailable">이 언어에 사용할 수 있는 음성이 없습니다</string>
+    <string name="voice_requires_network">네트워크 필요</string>
+    <string name="voice_preview">음성 미리 듣기</string>
+    <string name="voice_preview_text">안녕하세요. 음성 미리 듣기입니다.</string>
+    <string name="voice_selection_saved">음성을 선택했습니다.</string>
+    <string name="voice_selection_failed">이 음성을 선택하지 못했습니다.</string>
+    <string name="assistant_alarm_started">%1$s에 알람을 설정할게요.</string>
+    <string name="assistant_event_started">일정에 “%1$s”을(를) 추가할게요.</string>
+    <string name="assistant_alarm_scheduled">%1$s에 알람을 설정했습니다.</string>
+    <string name="assistant_event_created">일정에 “%1$s”을(를) 추가했습니다.</string>
+    <string name="assistant_exact_alarm_permission_required">정확한 알람을 설정하려면 설정에서 ReflectorAI의 알람 및 리마인더 권한을 허용하세요.</string>
+    <string name="assistant_notification_permission_required">알람 알림을 받으려면 알림을 허용하세요.</string>
+    <string name="assistant_calendar_permission_required">일정을 추가하려면 캘린더 접근을 허용하세요.</string>
+    <string name="assistant_no_writable_calendar">수정 가능한 캘린더가 없습니다.</string>
+    <string name="assistant_event_insert_failed">캘린더에 일정을 저장하지 못했습니다.</string>
+    <string name="assistant_action_execution_failed">작업을 완료하지 못했습니다.</string>
+    <string name="assistant_alarm_notification">알람 시간입니다.</string>
+    <string name="assistant_alarm_channel">ReflectorAI 알람</string>
+    <string name="assistant_alarm_channel_description">예약된 알람 알림입니다.</string>
 </resources>

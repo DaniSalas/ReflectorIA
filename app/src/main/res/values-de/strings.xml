@@ -98,4 +98,25 @@
     <string name="assistant_saved_key_corrupt">Der gespeicherte Schlüssel konnte nicht entschlüsselt werden. Entferne ihn und richte ihn erneut ein.</string>
     <string name="assistant_multiple_actions">Ich kann eine Aktion pro Nachricht vorbereiten. Bitte frage jede einzeln an.</string>
     <string name="assistant_local_request_too_long">Diese Nachricht überschreitet das lokale Limit. Aktiviere den Cloud-Fallback oder sende eine kürzere Nachricht.</string>
+    <string name="voice_selection_title">Antwortstimme</string>
+    <string name="voice_selection_description">Wähle eine Stimme, die die installierte TTS-Engine für diese Sprache anbietet. Einige Stimmen können das Netzwerk verwenden; Android stellt keine standardisierte Geschlechtsangabe bereit.</string>
+    <string name="voice_selection_unavailable">Keine Stimmen für diese Sprache verfügbar</string>
+    <string name="voice_requires_network">benötigt Netzwerk</string>
+    <string name="voice_preview">Stimme testen</string>
+    <string name="voice_preview_text">Hallo. Dies ist eine Sprachprobe.</string>
+    <string name="voice_selection_saved">Stimme ausgewählt.</string>
+    <string name="voice_selection_failed">Diese Stimme konnte nicht ausgewählt werden.</string>
+    <string name="assistant_alarm_started">Ich stelle einen Alarm für %1$s.</string>
+    <string name="assistant_event_started">Ich füge „%1$s“ deinem Kalender hinzu.</string>
+    <string name="assistant_alarm_scheduled">Alarm für %1$s geplant.</string>
+    <string name="assistant_event_created">Termin „%1$s“ zum Kalender hinzugefügt.</string>
+    <string name="assistant_exact_alarm_permission_required">Erlaube in den Einstellungen Alarme und Erinnerungen für ReflectorAI, um genaue Alarme zu planen.</string>
+    <string name="assistant_notification_permission_required">Erlaube Benachrichtigungen, um Alarme zu erhalten.</string>
+    <string name="assistant_calendar_permission_required">Erlaube den Kalenderzugriff, um Termine hinzuzufügen.</string>
+    <string name="assistant_no_writable_calendar">Kein beschreibbarer Kalender verfügbar.</string>
+    <string name="assistant_event_insert_failed">Der Termin konnte nicht im Kalender gespeichert werden.</string>
+    <string name="assistant_action_execution_failed">Die Aktion konnte nicht abgeschlossen werden.</string>
+    <string name="assistant_alarm_notification">Es ist Zeit für deinen Alarm.</string>
+    <string name="assistant_alarm_channel">ReflectorAI-Alarme</string>
+    <string name="assistant_alarm_channel_description">Hinweise für geplante Alarme.</string>
 </resources>

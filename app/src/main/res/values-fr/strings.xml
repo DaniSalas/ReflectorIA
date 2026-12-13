@@ -98,4 +98,25 @@
     <string name="assistant_saved_key_corrupt">La clé enregistrée n’a pas pu être déchiffrée. Supprimez-la et configurez-la à nouveau.</string>
     <string name="assistant_multiple_actions">Je peux préparer une action par message. Demandez-les séparément.</string>
     <string name="assistant_local_request_too_long">Ce message dépasse la limite locale. Activez le relais cloud ou envoyez un message plus court.</string>
+    <string name="voice_selection_title">Voix de réponse</string>
+    <string name="voice_selection_description">Choisissez une voix proposée par le moteur TTS installé pour cette langue. Certaines voix peuvent utiliser le réseau ; Android ne fournit pas d’étiquette de genre standard.</string>
+    <string name="voice_selection_unavailable">Aucune voix disponible pour cette langue</string>
+    <string name="voice_requires_network">réseau requis</string>
+    <string name="voice_preview">Tester la voix</string>
+    <string name="voice_preview_text">Bonjour. Ceci est un essai vocal.</string>
+    <string name="voice_selection_saved">Voix sélectionnée.</string>
+    <string name="voice_selection_failed">Impossible de sélectionner cette voix.</string>
+    <string name="assistant_alarm_started">Je programme une alarme pour %1$s.</string>
+    <string name="assistant_event_started">J’ajoute « %1$s » à votre agenda.</string>
+    <string name="assistant_alarm_scheduled">Alarme programmée pour %1$s.</string>
+    <string name="assistant_event_created">Événement « %1$s » ajouté à votre agenda.</string>
+    <string name="assistant_exact_alarm_permission_required">Pour programmer des alarmes exactes, autorisez les alarmes et rappels pour ReflectorAI dans les paramètres.</string>
+    <string name="assistant_notification_permission_required">Autorisez les notifications pour recevoir les alertes d’alarme.</string>
+    <string name="assistant_calendar_permission_required">Autorisez l’accès à l’agenda pour ajouter des événements.</string>
+    <string name="assistant_no_writable_calendar">Aucun agenda modifiable n’est disponible.</string>
+    <string name="assistant_event_insert_failed">Impossible d’enregistrer l’événement dans l’agenda.</string>
+    <string name="assistant_action_execution_failed">Impossible de terminer l’action.</string>
+    <string name="assistant_alarm_notification">C’est l’heure de votre alarme.</string>
+    <string name="assistant_alarm_channel">Alarmes ReflectorAI</string>
+    <string name="assistant_alarm_channel_description">Alertes pour les alarmes programmées.</string>
 </resources>

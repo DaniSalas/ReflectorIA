@@ -43,13 +43,17 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val indexedItemCount by viewModel.indexedItemCount.collectAsState(initial = 0)
     val indexingStatus by viewModel.indexingStatus.collectAsState()
     val creatureDna by viewModel.creatureDna.collectAsState(initial = null)
+    val availableSpeechVoices by viewModel.availableSpeechVoices.collectAsState()
+    val selectedSpeechVoiceId by viewModel.selectedSpeechVoiceId.collectAsState()
     val assistantSettings by viewModel.assistantSettings.collectAsState()
     val assistantStatus by viewModel.assistantStatus.collectAsState()
+    val speechVoiceStatus by viewModel.speechVoiceStatus.collectAsState()
     var name by remember { mutableStateOf("") }
     var activationPhrase by remember { mutableStateOf("") }
     var pronoun by remember { mutableStateOf("elle") }
     var selectedLanguage by remember { mutableStateOf(AppLanguage.selectedTag()) }
     var languageMenuExpanded by remember { mutableStateOf(false) }
+    var speechVoiceMenuExpanded by remember { mutableStateOf(false) }
     var aiEndpoint by remember { mutableStateOf("") }
     var aiModel by remember { mutableStateOf("") }
     var aiApiKey by remember { mutableStateOf("") }
@@ -141,6 +145,47 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 }
             }
         }
+        Text(stringResource(R.string.voice_selection_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.voice_selection_description))
+        Box {
+            OutlinedButton(
+                enabled = availableSpeechVoices.isNotEmpty(),
+                onClick = { speechVoiceMenuExpanded = true }
+            ) {
+                Text(
+                    availableSpeechVoices.firstOrNull { it.id == selectedSpeechVoiceId }?.name
+                        ?: stringResource(R.string.voice_selection_unavailable)
+                )
+            }
+            DropdownMenu(
+                expanded = speechVoiceMenuExpanded,
+                onDismissRequest = { speechVoiceMenuExpanded = false }
+            ) {
+                availableSpeechVoices.forEach { voice ->
+                    DropdownMenuItem(
+                        text = {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text("${voice.name} · ${voice.localeLabel}")
+                                if (voice.requiresNetwork) {
+                                    Text(" · ${stringResource(R.string.voice_requires_network)}")
+                                }
+                            }
+                        },
+                        onClick = {
+                            speechVoiceMenuExpanded = false
+                            viewModel.selectSpeechVoice(voice.id)
+                        }
+                    )
+                }
+            }
+        }
+        OutlinedButton(
+            enabled = availableSpeechVoices.isNotEmpty(),
+            onClick = viewModel::previewSpeechVoice
+        ) {
+            Text(stringResource(R.string.voice_preview))
+        }
+        speechVoiceStatus?.let { Text(it) }
 
         Spacer(modifier = Modifier.height(12.dp))
         Text(stringResource(R.string.settings_data_title), style = MaterialTheme.typography.titleLarge)

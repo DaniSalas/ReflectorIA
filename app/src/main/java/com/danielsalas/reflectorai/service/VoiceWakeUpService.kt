@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -49,6 +51,8 @@ class VoiceWakeUpService : Service() {
     private var suppressNextRecognitionError = false
     private var listeningRunnable: Runnable? = null
     private var activationPhraseLoaded = false
+    private var activationToneGenerator: ToneGenerator? = null
+    private var activationToneReleaseRunnable: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -109,6 +113,9 @@ class VoiceWakeUpService : Service() {
     override fun onDestroy() {
         voiceSessionState.setRunning(false)
         handler.removeCallbacksAndMessages(null)
+        activationToneGenerator?.release()
+        activationToneGenerator = null
+        activationToneReleaseRunnable = null
         speechRecognizer?.cancel()
         speechRecognizer?.destroy()
         speechRecognizer = null
@@ -159,7 +166,8 @@ class VoiceWakeUpService : Service() {
                 if (phrase.contains(activationPhrase, ignoreCase = true)) {
                     listeningForConversation = true
                     voiceSessionState.setTranscript("")
-                    speakThenListen(getString(R.string.voice_greeting))
+                    playActivationTone()
+                    scheduleListening(ACTIVATION_TONE_DURATION_MS + ACTIVATION_TONE_GAP_MS)
                 } else {
                     voiceSessionState.setTranscript("")
                     scheduleListening(RETRY_DELAY_MS)
@@ -278,6 +286,37 @@ class VoiceWakeUpService : Service() {
         handler.postDelayed(resume, SPEECH_FALLBACK_DELAY_MS)
     }
 
+    private fun playActivationTone() {
+        releaseActivationTone()
+        val toneGenerator = try {
+            ToneGenerator(AudioManager.STREAM_NOTIFICATION, ACTIVATION_TONE_VOLUME)
+        } catch (exception: RuntimeException) {
+            Log.w(TAG, "No se pudo reproducir el tono de activación.", exception)
+            return
+        }
+        if (!toneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, ACTIVATION_TONE_DURATION_MS)) {
+            toneGenerator.release()
+            return
+        }
+        activationToneGenerator = toneGenerator
+        val releaseRunnable = Runnable {
+            if (activationToneGenerator === toneGenerator) {
+                activationToneGenerator = null
+                activationToneReleaseRunnable = null
+                toneGenerator.release()
+            }
+        }
+        activationToneReleaseRunnable = releaseRunnable
+        handler.postDelayed(releaseRunnable, ACTIVATION_TONE_DURATION_MS + 50L)
+    }
+
+    private fun releaseActivationTone() {
+        activationToneReleaseRunnable?.let(handler::removeCallbacks)
+        activationToneReleaseRunnable = null
+        activationToneGenerator?.release()
+        activationToneGenerator = null
+    }
+
     private fun cancelScheduledListening() {
         listeningRunnable?.let(handler::removeCallbacks)
         listeningRunnable = null
@@ -360,6 +399,9 @@ class VoiceWakeUpService : Service() {
         private const val MAX_RETRY_DELAY_MS = 60_000L
         private const val MAX_RETRY_SHIFT = 6
         private const val SPEECH_FALLBACK_DELAY_MS = 20_000L
+        private const val ACTIVATION_TONE_DURATION_MS = 90
+        private const val ACTIVATION_TONE_GAP_MS = 100L
+        private const val ACTIVATION_TONE_VOLUME = 8
         private const val CANCEL_ERROR_WINDOW_MS = 1_000L
         private const val TAG = "VoiceWakeUpService"
     }

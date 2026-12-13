@@ -98,4 +98,25 @@
     <string name="assistant_saved_key_corrupt">The saved key could not be decrypted. Remove it and configure it again.</string>
     <string name="assistant_multiple_actions">I can prepare one action per message. Please ask for each separately.</string>
     <string name="assistant_local_request_too_long">This message exceeds the local limit. Enable cloud fallback or send a shorter version.</string>
+    <string name="voice_selection_title">Response voice</string>
+    <string name="voice_selection_description">Choose a voice provided by the installed TTS engine for this language. Some voices may use the network; Android does not expose a standard gender label.</string>
+    <string name="voice_selection_unavailable">No voices available for this language</string>
+    <string name="voice_requires_network">requires network</string>
+    <string name="voice_preview">Preview voice</string>
+    <string name="voice_preview_text">Hello. This is a voice preview.</string>
+    <string name="voice_selection_saved">Voice selected.</string>
+    <string name="voice_selection_failed">Could not select this voice.</string>
+    <string name="assistant_alarm_started">I’m setting an alarm for %1$s.</string>
+    <string name="assistant_event_started">I’m adding “%1$s” to your calendar.</string>
+    <string name="assistant_alarm_scheduled">Alarm scheduled for %1$s.</string>
+    <string name="assistant_event_created">Event “%1$s” added to your calendar.</string>
+    <string name="assistant_exact_alarm_permission_required">To schedule exact alarms, allow alarms and reminders for ReflectorAI in Settings.</string>
+    <string name="assistant_notification_permission_required">Allow notifications to receive alarm alerts.</string>
+    <string name="assistant_calendar_permission_required">Allow calendar access to add events.</string>
+    <string name="assistant_no_writable_calendar">No editable calendar is available.</string>
+    <string name="assistant_event_insert_failed">Could not save the event to the calendar.</string>
+    <string name="assistant_action_execution_failed">The action could not be completed.</string>
+    <string name="assistant_alarm_notification">It’s time for your alarm.</string>
+    <string name="assistant_alarm_channel">ReflectorAI alarms</string>
+    <string name="assistant_alarm_channel_description">Alerts for scheduled alarms.</string>
 </resources>

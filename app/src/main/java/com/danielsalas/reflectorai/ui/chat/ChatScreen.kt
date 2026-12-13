@@ -1,9 +1,13 @@
 package com.danielsalas.reflectorai.ui.chat
 
-import android.content.Intent
-import android.provider.AlarmClock
-import android.provider.CalendarContract
+import android.Manifest
+import android.app.AlarmManager
 import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,10 +47,6 @@ import com.danielsalas.reflectorai.ai.assistant.AssistantAction
 import com.danielsalas.reflectorai.R
 import com.danielsalas.reflectorai.service.VoiceWakeUpService
 import com.danielsalas.reflectorai.util.PermissionsManager
-import java.time.OffsetDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 @Composable
 fun ChatScreen(viewModel: ChatViewModel = hiltViewModel()) {
@@ -58,6 +59,8 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel()) {
     var draft by remember { mutableStateOf("") }
     var permissionError by remember { mutableStateOf<String?>(null) }
     var confirmClearHistory by remember { mutableStateOf(false) }
+    var processingAssistantActionId by remember { mutableStateOf<String?>(null) }
+    var permissionResumeCount by remember { mutableIntStateOf(0) }
     val messageListState = rememberLazyListState()
     val pendingAction = assistantActions.firstOrNull()
 
@@ -74,6 +77,126 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel()) {
             startVoiceService(context) { error -> permissionError = error }
         } else {
             permissionError = context.getString(R.string.voice_permission_error)
+        }
+    }
+
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val action = pendingAction as? AssistantAction.CreateCalendarEvent
+        if (action != null) {
+            if (listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                    .all { results[it] == true }
+            ) {
+                processingAssistantActionId = null
+                permissionResumeCount++
+            } else {
+                processingAssistantActionId = action.id
+                viewModel.rejectAssistantAction(
+                    action.id,
+                    context.getString(R.string.assistant_calendar_permission_required)
+                )
+            }
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingAction as? AssistantAction.SetAlarm
+        if (action != null) {
+            if (granted) {
+                processingAssistantActionId = null
+                permissionResumeCount++
+            } else {
+                processingAssistantActionId = action.id
+                viewModel.rejectAssistantAction(
+                    action.id,
+                    context.getString(R.string.assistant_notification_permission_required)
+                )
+            }
+        }
+    }
+
+    val exactAlarmPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val action = pendingAction as? AssistantAction.SetAlarm
+        if (action != null) {
+            val alarmManager = context.getSystemService(AlarmManager::class.java)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                alarmManager?.canScheduleExactAlarms() == true
+            ) {
+                processingAssistantActionId = null
+                permissionResumeCount++
+            } else {
+                processingAssistantActionId = action.id
+                viewModel.rejectAssistantAction(
+                    action.id,
+                    context.getString(R.string.assistant_exact_alarm_permission_required)
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(pendingAction?.id, permissionResumeCount) {
+        val action = pendingAction
+        if (action == null) {
+            processingAssistantActionId = null
+            return@LaunchedEffect
+        }
+        if (processingAssistantActionId == action.id) return@LaunchedEffect
+
+        when (action) {
+            is AssistantAction.SetAlarm -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    processingAssistantActionId = action.id
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    val alarmManager = context.getSystemService(AlarmManager::class.java)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        alarmManager?.canScheduleExactAlarms() != true
+                    ) {
+                        processingAssistantActionId = action.id
+                        try {
+                            exactAlarmPermissionLauncher.launch(
+                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                    .setData(Uri.fromParts("package", context.packageName, null))
+                            )
+                        } catch (_: ActivityNotFoundException) {
+                            viewModel.rejectAssistantAction(
+                                action.id,
+                                context.getString(R.string.assistant_exact_alarm_permission_required)
+                            )
+                        }
+                    } else {
+                        processingAssistantActionId = action.id
+                        viewModel.executeAssistantAction(action)
+                    }
+                }
+            }
+            is AssistantAction.CreateCalendarEvent -> {
+                val permissions = arrayOf(
+                    Manifest.permission.READ_CALENDAR,
+                    Manifest.permission.WRITE_CALENDAR
+                )
+                if (permissions.any {
+                        ContextCompat.checkSelfPermission(context, it) !=
+                            PackageManager.PERMISSION_GRANTED
+                    }
+                ) {
+                    processingAssistantActionId = action.id
+                    calendarPermissionLauncher.launch(permissions)
+                } else {
+                    processingAssistantActionId = action.id
+                    viewModel.executeAssistantAction(action)
+                }
+            }
         }
     }
 
@@ -234,91 +357,6 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel()) {
         )
     }
 
-    pendingAction?.let { action ->
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissAssistantAction(action.id) },
-            title = {
-                Text(
-                    stringResource(
-                        if (action is AssistantAction.SetAlarm) {
-                            R.string.assistant_alarm_dialog_title
-                        } else {
-                            R.string.assistant_event_dialog_title
-                        }
-                    )
-                )
-            },
-            text = {
-                Text(
-                    when (action) {
-                        is AssistantAction.SetAlarm -> stringResource(
-                            R.string.assistant_alarm_dialog_text,
-                            "%02d:%02d".format(action.hour, action.minute),
-                            action.label
-                        )
-                        is AssistantAction.CreateCalendarEvent -> stringResource(
-                            R.string.assistant_event_dialog_text,
-                            action.title,
-                            formatEventStart(action.startAt)
-                        )
-                    }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    try {
-                        context.startActivity(createActionIntent(action))
-                        viewModel.dismissAssistantAction(action.id)
-                    } catch (_: ActivityNotFoundException) {
-                        permissionError = context.getString(R.string.assistant_action_open_failed)
-                    }
-                }) {
-                    Text(
-                        stringResource(
-                            if (action is AssistantAction.SetAlarm) {
-                                R.string.assistant_open_clock
-                            } else {
-                                R.string.assistant_open_calendar
-                            }
-                        )
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissAssistantAction(action.id) }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
-        )
-    }
-}
-
-private fun createActionIntent(action: AssistantAction): Intent = when (action) {
-    is AssistantAction.SetAlarm -> Intent(AlarmClock.ACTION_SET_ALARM)
-        .putExtra(AlarmClock.EXTRA_HOUR, action.hour)
-        .putExtra(AlarmClock.EXTRA_MINUTES, action.minute)
-        .putExtra(AlarmClock.EXTRA_MESSAGE, action.label)
-        .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
-    is AssistantAction.CreateCalendarEvent -> Intent(Intent.ACTION_INSERT)
-        .setData(CalendarContract.Events.CONTENT_URI)
-        .putExtra(CalendarContract.Events.TITLE, action.title)
-        .putExtra(
-            CalendarContract.EXTRA_EVENT_BEGIN_TIME,
-            OffsetDateTime.parse(action.startAt).toInstant().toEpochMilli()
-        )
-        .putExtra(
-            CalendarContract.EXTRA_EVENT_END_TIME,
-            OffsetDateTime.parse(action.endAt).toInstant().toEpochMilli()
-        )
-        .putExtra(CalendarContract.Events.DESCRIPTION, action.description)
-}
-
-private fun formatEventStart(value: String): String = try {
-    OffsetDateTime.parse(value)
-        .atZoneSameInstant(ZoneId.systemDefault())
-        .format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM))
-} catch (_: java.time.format.DateTimeParseException) {
-    value
 }
 
 private fun startVoiceService(context: android.content.Context, onError: (String) -> Unit) {

@@ -15,6 +15,7 @@ import com.danielsalas.reflectorai.ai.response.ResponseGenerator
 import com.danielsalas.reflectorai.service.DataIndexingWorker
 import com.danielsalas.reflectorai.util.AppLanguage
 import com.danielsalas.reflectorai.voice.VoiceMirrorEngine
+import com.danielsalas.reflectorai.voice.SpeechVoiceOption
 import com.danielsalas.reflectorai.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import android.content.Context
@@ -43,15 +44,31 @@ class SettingsViewModel @Inject constructor(
     private val _indexingStatus = MutableStateFlow<String?>(null)
     val indexingStatus: StateFlow<String?> = _indexingStatus
     val creatureDna = creatureDao.getDna()
+    val availableSpeechVoices: StateFlow<List<SpeechVoiceOption>> = voiceMirrorEngine.availableVoices
+    val selectedSpeechVoiceId: StateFlow<String> = voiceMirrorEngine.selectedVoiceId
     private val _assistantSettings = MutableStateFlow(assistantSettingsStore.getSettings())
     val assistantSettings: StateFlow<AssistantSettings> = _assistantSettings
 
     private val _assistantStatus = MutableStateFlow<String?>(null)
     val assistantStatus: StateFlow<String?> = _assistantStatus
+    private val _speechVoiceStatus = MutableStateFlow<String?>(null)
+    val speechVoiceStatus: StateFlow<String?> = _speechVoiceStatus
 
     fun setLanguage(tag: String) {
         AppLanguage.setLanguage(tag)
         voiceMirrorEngine.setLanguage(AppLanguage.speechLocaleTag())
+    }
+
+    fun selectSpeechVoice(voiceId: String) {
+        _speechVoiceStatus.value = if (voiceMirrorEngine.selectVoice(voiceId)) {
+            appContext.getString(R.string.voice_selection_saved)
+        } else {
+            appContext.getString(R.string.voice_selection_failed)
+        }
+    }
+
+    fun previewSpeechVoice() {
+        voiceMirrorEngine.speak(appContext.getString(R.string.voice_preview_text))
     }
 
     fun saveAssistantSettings(
