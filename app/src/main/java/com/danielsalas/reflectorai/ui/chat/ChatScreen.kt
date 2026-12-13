@@ -51,7 +51,7 @@ import com.danielsalas.reflectorai.util.PermissionsManager
 @Composable
 fun ChatScreen(viewModel: ChatViewModel = hiltViewModel()) {
     val context = LocalContext.current
-    val messages by viewModel.messages.collectAsState(initial = emptyList())
+    val messages by viewModel.messages.collectAsState()
     val voiceState by viewModel.voiceState.collectAsState()
     val assistantActions by viewModel.assistantActions.collectAsState()
     val isSending by viewModel.isSending.collectAsState()
@@ -237,6 +237,16 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel()) {
             state = messageListState,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (messages.isEmpty() && voiceState.partialTranscript.isBlank()) {
+                item(key = "empty-chat") {
+                    Text(
+                        stringResource(R.string.chat_empty),
+                        modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             items(messages, key = { it.id }) { message ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -264,12 +274,21 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel()) {
             }
             if (voiceState.partialTranscript.isNotBlank()) {
                 item(key = "live-transcript") {
-                    Text(
-                        voiceState.partialTranscript,
-                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
+                            Text(
+                                voiceState.partialTranscript,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -17,6 +17,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import com.danielsalas.reflectorai.MainActivity
 import com.danielsalas.reflectorai.R
@@ -53,6 +54,9 @@ class VoiceWakeUpService : Service() {
     private var activationPhraseLoaded = false
     private var activationToneGenerator: ToneGenerator? = null
     private var activationToneReleaseRunnable: Runnable? = null
+    private var segmentedRecognitionActive = false
+    private var assistantSpeaking = false
+    private var assistantSpeechReleaseRunnable: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -67,10 +71,14 @@ class VoiceWakeUpService : Service() {
         }
         serviceScope.launch {
             voiceSessionState.speechRequests.collect { text ->
-                suppressNextRecognitionError = true
-                speechRecognizer?.cancel()
-                speakThenListen(text)
-                handler.postDelayed({ suppressNextRecognitionError = false }, CANCEL_ERROR_WINDOW_MS)
+                if (segmentedRecognitionActive) {
+                    speakDuringSegmentedSession(text)
+                } else {
+                    suppressNextRecognitionError = true
+                    speechRecognizer?.cancel()
+                    speakThenListen(text)
+                    handler.postDelayed({ suppressNextRecognitionError = false }, CANCEL_ERROR_WINDOW_MS)
+                }
             }
         }
     }
@@ -116,6 +124,10 @@ class VoiceWakeUpService : Service() {
         activationToneGenerator?.release()
         activationToneGenerator = null
         activationToneReleaseRunnable = null
+        assistantSpeechReleaseRunnable?.let(handler::removeCallbacks)
+        assistantSpeechReleaseRunnable = null
+        assistantSpeaking = false
+        segmentedRecognitionActive = false
         speechRecognizer?.cancel()
         speechRecognizer?.destroy()
         speechRecognizer = null
@@ -147,55 +159,24 @@ class VoiceWakeUpService : Service() {
 
     private fun createRecognitionListener() = object : RecognitionListener {
         override fun onResults(results: android.os.Bundle?) {
-            retryAttempt = 0
-            voiceSessionState.setError(null)
+            segmentedRecognitionActive = false
+            handleRecognizedPhrase(results, segmented = false)
+        }
+
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+        override fun onSegmentResults(segmentResults: android.os.Bundle) {
+            handleRecognizedPhrase(segmentResults, segmented = true)
+        }
+
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+        override fun onEndOfSegmentedSession() {
+            segmentedRecognitionActive = false
             voiceSessionState.setListening(false)
-            val phrase = results
-                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                ?.firstOrNull()
-                ?.trim()
-                .orEmpty()
-            if (phrase.isBlank()) {
-                voiceSessionState.setTranscript("")
-                scheduleListening(RETRY_DELAY_MS)
-                return
-            }
-
-            voiceSessionState.setTranscript(phrase)
-            if (!listeningForConversation) {
-                if (phrase.contains(activationPhrase, ignoreCase = true)) {
-                    listeningForConversation = true
-                    voiceSessionState.setTranscript("")
-                    playActivationTone()
-                    scheduleListening(ACTIVATION_TONE_DURATION_MS + ACTIVATION_TONE_GAP_MS)
-                } else {
-                    voiceSessionState.setTranscript("")
-                    scheduleListening(RETRY_DELAY_MS)
-                }
-                return
-            }
-
-            if (isEndConversationCommand(phrase)) {
-                listeningForConversation = false
-                voiceSessionState.setTranscript("")
-                speakThenListen(getString(R.string.voice_farewell))
-                return
-            }
-
-            serviceScope.launch {
-                try {
-                    val response = conversationRepository.sendMessage(phrase)
-                    voiceSessionState.setTranscript("")
-                    voiceSessionState.requestSpeech(response)
-                } catch (exception: Exception) {
-                    Log.e(TAG, "No se pudo guardar o responder al mensaje de voz.", exception)
-                    voiceSessionState.setError(exception.message ?: getString(R.string.voice_error_retry))
-                    voiceSessionState.requestSpeech(getString(R.string.voice_error_retry))
-                }
-            }
+            if (!assistantSpeaking) scheduleListening(0)
         }
 
         override fun onError(error: Int) {
+            segmentedRecognitionActive = false
             if (suppressNextRecognitionError) {
                 suppressNextRecognitionError = false
                 return
@@ -205,11 +186,11 @@ class VoiceWakeUpService : Service() {
             if (error == SpeechRecognizer.ERROR_NO_MATCH ||
                 error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
             ) {
-                scheduleListening(RETRY_DELAY_MS)
+                if (!assistantSpeaking) scheduleListening(RETRY_DELAY_MS)
             } else {
                 Log.w(TAG, "Reconocimiento de voz temporalmente no disponible: $error")
                 voiceSessionState.setError(getString(R.string.voice_error_retry))
-                scheduleListening(nextRetryDelay())
+                if (!assistantSpeaking) scheduleListening(nextRetryDelay())
             }
         }
 
@@ -220,16 +201,18 @@ class VoiceWakeUpService : Service() {
         }
 
         override fun onBeginningOfSpeech() {
+            if (assistantSpeaking) return
             voiceSessionState.setTranscript("")
         }
 
         override fun onRmsChanged(rmsdB: Float) = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() {
-            voiceSessionState.setListening(false)
+            if (!segmentedRecognitionActive) voiceSessionState.setListening(false)
         }
 
         override fun onPartialResults(partialResults: android.os.Bundle?) {
+            if (assistantSpeaking) return
             val transcript = partialResults
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
@@ -238,6 +221,62 @@ class VoiceWakeUpService : Service() {
         }
 
         override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
+    }
+
+    private fun handleRecognizedPhrase(results: android.os.Bundle?, segmented: Boolean) {
+        if (assistantSpeaking) return
+        retryAttempt = 0
+        voiceSessionState.setError(null)
+        if (!segmented) voiceSessionState.setListening(false)
+        val phrase = results
+            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            ?.firstOrNull()
+            ?.trim()
+            .orEmpty()
+        if (phrase.isBlank()) {
+            voiceSessionState.setTranscript("")
+            if (!segmented) scheduleListening(RETRY_DELAY_MS)
+            return
+        }
+
+        voiceSessionState.setTranscript(phrase)
+        if (!listeningForConversation) {
+            if (phrase.contains(activationPhrase, ignoreCase = true)) {
+                listeningForConversation = true
+                voiceSessionState.setTranscript("")
+                playActivationTone()
+                if (!segmented) {
+                    scheduleListening(ACTIVATION_TONE_DURATION_MS + ACTIVATION_TONE_GAP_MS)
+                }
+            } else {
+                voiceSessionState.setTranscript("")
+                if (!segmented) scheduleListening(RETRY_DELAY_MS)
+            }
+            return
+        }
+
+        if (isEndConversationCommand(phrase)) {
+            listeningForConversation = false
+            voiceSessionState.setTranscript("")
+            if (segmentedRecognitionActive) {
+                speakDuringSegmentedSession(getString(R.string.voice_farewell))
+            } else {
+                speakThenListen(getString(R.string.voice_farewell))
+            }
+            return
+        }
+
+        serviceScope.launch {
+            try {
+                val response = conversationRepository.sendMessage(phrase)
+                voiceSessionState.setTranscript("")
+                voiceSessionState.requestSpeech(response)
+            } catch (exception: Exception) {
+                Log.e(TAG, "No se pudo guardar o responder al mensaje de voz.", exception)
+                voiceSessionState.setError(exception.message ?: getString(R.string.voice_error_retry))
+                voiceSessionState.requestSpeech(getString(R.string.voice_error_retry))
+            }
+        }
     }
 
     private fun scheduleListening(delay: Long) {
@@ -254,10 +293,22 @@ class VoiceWakeUpService : Service() {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, AppLanguage.speechLocaleTag())
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    putExtra(
+                        RecognizerIntent.EXTRA_SEGMENTED_SESSION,
+                        RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS
+                    )
+                    putExtra(
+                        RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
+                        SEGMENT_COMPLETE_SILENCE_MS
+                    )
+                }
             }
             try {
+                segmentedRecognitionActive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 recognizer.startListening(intent)
             } catch (exception: RuntimeException) {
+                segmentedRecognitionActive = false
                 Log.e(TAG, "No se pudo iniciar el reconocimiento de voz.", exception)
                 voiceSessionState.setListening(false)
                 voiceSessionState.setError(getString(R.string.voice_error_retry))
@@ -284,6 +335,24 @@ class VoiceWakeUpService : Service() {
         }
         voiceEngine.speak(text, resume)
         handler.postDelayed(resume, SPEECH_FALLBACK_DELAY_MS)
+    }
+
+    private fun speakDuringSegmentedSession(text: String) {
+        assistantSpeechReleaseRunnable?.let(handler::removeCallbacks)
+        assistantSpeaking = true
+        voiceEngine.speak(text) {
+            val resume = Runnable {
+                assistantSpeaking = false
+                assistantSpeechReleaseRunnable = null
+                if (voiceSessionState.state.value.serviceRunning &&
+                    !segmentedRecognitionActive
+                ) {
+                    scheduleListening(0)
+                }
+            }
+            assistantSpeechReleaseRunnable = resume
+            handler.postDelayed(resume, ASSISTANT_ECHO_GUARD_MS)
+        }
     }
 
     private fun playActivationTone() {
@@ -399,6 +468,8 @@ class VoiceWakeUpService : Service() {
         private const val MAX_RETRY_DELAY_MS = 60_000L
         private const val MAX_RETRY_SHIFT = 6
         private const val SPEECH_FALLBACK_DELAY_MS = 20_000L
+        private const val SEGMENT_COMPLETE_SILENCE_MS = 900
+        private const val ASSISTANT_ECHO_GUARD_MS = 1_500L
         private const val ACTIVATION_TONE_DURATION_MS = 90
         private const val ACTIVATION_TONE_GAP_MS = 100L
         private const val ACTIVATION_TONE_VOLUME = 8

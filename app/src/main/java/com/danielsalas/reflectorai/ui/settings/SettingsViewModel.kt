@@ -17,6 +17,8 @@ import com.danielsalas.reflectorai.util.AppLanguage
 import com.danielsalas.reflectorai.voice.VoiceMirrorEngine
 import com.danielsalas.reflectorai.voice.SpeechVoiceOption
 import com.danielsalas.reflectorai.R
+import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.common.DownloadStatus
 import dagger.hilt.android.qualifiers.ApplicationContext
 import android.content.Context
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,6 +53,8 @@ class SettingsViewModel @Inject constructor(
 
     private val _assistantStatus = MutableStateFlow<String?>(null)
     val assistantStatus: StateFlow<String?> = _assistantStatus
+    private val _isPreparingLocalModel = MutableStateFlow(false)
+    val isPreparingLocalModel: StateFlow<Boolean> = _isPreparingLocalModel
     private val _speechVoiceStatus = MutableStateFlow<String?>(null)
     val speechVoiceStatus: StateFlow<String?> = _speechVoiceStatus
 
@@ -96,16 +100,42 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun prepareLocalModel() {
+        if (_isPreparingLocalModel.value) return
         viewModelScope.launch {
+            _isPreparingLocalModel.value = true
             _assistantStatus.value = appContext.getString(R.string.assistant_model_preparing)
             try {
-                responseGenerator.prepareLocalModel()
+                responseGenerator.prepareLocalModel(
+                    onFeatureStatus = { status ->
+                        _assistantStatus.value = when (status) {
+                            FeatureStatus.AVAILABLE ->
+                                appContext.getString(R.string.assistant_model_ready)
+                            FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING ->
+                                appContext.getString(R.string.assistant_model_download_progress)
+                            else -> appContext.getString(R.string.assistant_model_unavailable)
+                        }
+                    },
+                    onDownloadStatus = { status ->
+                        _assistantStatus.value = when (status) {
+                            is DownloadStatus.DownloadStarted,
+                            is DownloadStatus.DownloadProgress ->
+                                appContext.getString(R.string.assistant_model_download_progress)
+                            is DownloadStatus.DownloadCompleted ->
+                                appContext.getString(R.string.assistant_model_ready)
+                            is DownloadStatus.DownloadFailed ->
+                                appContext.getString(R.string.assistant_model_download_failed)
+                            else -> appContext.getString(R.string.assistant_model_preparing)
+                        }
+                    }
+                )
                 _assistantStatus.value = appContext.getString(R.string.assistant_model_ready)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
                 _assistantStatus.value = exception.message
                     ?: appContext.getString(R.string.assistant_model_download_failed)
+            } finally {
+                _isPreparingLocalModel.value = false
             }
         }
     }

@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +48,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val selectedSpeechVoiceId by viewModel.selectedSpeechVoiceId.collectAsState()
     val assistantSettings by viewModel.assistantSettings.collectAsState()
     val assistantStatus by viewModel.assistantStatus.collectAsState()
+    val isPreparingLocalModel by viewModel.isPreparingLocalModel.collectAsState()
     val speechVoiceStatus by viewModel.speechVoiceStatus.collectAsState()
     var name by remember { mutableStateOf("") }
     var activationPhrase by remember { mutableStateOf("") }
@@ -257,8 +259,19 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 Text(stringResource(R.string.assistant_remove_api_key))
             }
         }
-        OutlinedButton(onClick = viewModel::prepareLocalModel) {
-            Text(stringResource(R.string.assistant_prepare_local_model))
+        OutlinedButton(
+            enabled = !isPreparingLocalModel,
+            onClick = viewModel::prepareLocalModel
+        ) {
+            Text(
+                stringResource(
+                    if (isPreparingLocalModel) R.string.assistant_model_preparing
+                    else R.string.assistant_prepare_local_model
+                )
+            )
+        }
+        if (isPreparingLocalModel) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
         assistantStatus?.let { Text(it) }
     }

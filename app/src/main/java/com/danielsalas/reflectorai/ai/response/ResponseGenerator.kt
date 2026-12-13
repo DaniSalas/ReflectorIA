@@ -8,6 +8,7 @@ import com.danielsalas.reflectorai.ai.assistant.AssistantReply
 import com.danielsalas.reflectorai.ai.assistant.AssistantSettingsStore
 import com.danielsalas.reflectorai.data.local.ConversationMessage
 import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.prompt.Generation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -73,11 +74,16 @@ class ResponseGenerator @Inject constructor(
         )
     }
 
-    suspend fun prepareLocalModel() {
+    suspend fun prepareLocalModel(
+        onFeatureStatus: (Int) -> Unit = {},
+        onDownloadStatus: (DownloadStatus) -> Unit = {}
+    ) {
         val model = Generation.getClient()
-        when (model.checkStatus()) {
+        val status = model.checkStatus()
+        onFeatureStatus(status)
+        when (status) {
             FeatureStatus.AVAILABLE -> return
-            FeatureStatus.DOWNLOADABLE -> model.download().collect { }
+            FeatureStatus.DOWNLOADABLE -> model.download().collect(onDownloadStatus)
             FeatureStatus.DOWNLOADING -> throw IllegalStateException(
                 context.getString(R.string.assistant_model_downloading)
             )

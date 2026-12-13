@@ -74,6 +74,7 @@
     <string name="assistant_model_preparing">Préparation du modèle local...</string>
     <string name="assistant_model_ready">Le modèle local est prêt.</string>
     <string name="assistant_model_downloading">Le modèle est déjà en cours de téléchargement.</string>
+    <string name="assistant_model_download_progress">Téléchargement du modèle local ; cela peut prendre quelques minutes.</string>
     <string name="assistant_model_unavailable">Ce téléphone ne prend pas en charge Gemini Nano.</string>
     <string name="assistant_model_download_failed">Impossible de télécharger le modèle local.</string>
     <string name="assistant_no_model_available">Aucun modèle IA n’est disponible. Préparez Gemini Nano ou configurez un fournisseur compatible.</string>

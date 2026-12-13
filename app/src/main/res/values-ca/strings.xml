@@ -74,6 +74,7 @@
     <string name="assistant_model_preparing">S’està preparant el model local...</string>
     <string name="assistant_model_ready">El model local està preparat.</string>
     <string name="assistant_model_downloading">El model ja s’està baixant.</string>
+    <string name="assistant_model_download_progress">S’està baixant el model local; pot trigar uns minuts.</string>
     <string name="assistant_model_unavailable">Aquest telèfon no és compatible amb Gemini Nano.</string>
     <string name="assistant_model_download_failed">No s’ha pogut baixar el model local.</string>
     <string name="assistant_no_model_available">No hi ha cap model d’IA disponible. Prepara Gemini Nano o configura un proveïdor compatible.</string>
