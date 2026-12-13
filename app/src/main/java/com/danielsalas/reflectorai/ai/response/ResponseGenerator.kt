@@ -14,7 +14,8 @@ class ResponseGenerator @Inject constructor() {
         
         // Obtenemos la plantilla basada en idioma y ADN
         val template = LanguageTemplateProvider.getTemplate(dna, languageCode)
+        val excerpt = input.trim().take(180)
         
-        return "$template (Reflector: ${dna.name})"
+        return "Te escucho: «$excerpt». $template (Reflector: ${dna.name})"
     }
 }

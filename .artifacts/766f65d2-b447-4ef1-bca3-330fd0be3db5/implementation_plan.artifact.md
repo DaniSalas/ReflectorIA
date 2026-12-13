@@ -4,7 +4,7 @@ This plan adds full system data indexing, persistent voice listening, and conver
 
 ## User Review Required
 
-- **Privacy & Permissions:** To achieve full indexing (photos, contacts, messages), the app will require broad `All Files Access` and `Accessibility Service` or `Content Provider` access. This requires user intervention in Settings.
+- **Privacy & Permissions:** To achieve full indexing (photos, contacts, messages), the app will require broad `All Files Access` and potentially `Accessibility Service` or `Content Provider` access. This requires user intervention in Settings.
 - **Background Processes:** The app will implement a foreground service for persistent voice listening, which will show a persistent notification.
 
 ## Open Questions

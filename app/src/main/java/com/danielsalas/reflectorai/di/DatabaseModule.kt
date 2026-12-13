@@ -1,9 +1,10 @@
 package com.danielsalas.reflectorai.di
 
 import android.content.Context
-import androidx.room.Room
 import com.danielsalas.reflectorai.data.local.AppDatabase
 import com.danielsalas.reflectorai.data.local.CreatureDao
+import com.danielsalas.reflectorai.data.local.ConversationDao
+import com.danielsalas.reflectorai.data.local.IndexedItemDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -18,15 +19,21 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase {
-        return Room.databaseBuilder(
-            context,
-            AppDatabase::class.java,
-            "reflector_ai_db"
-        ).build()
+        return AppDatabase.getInstance(context)
     }
 
     @Provides
     fun provideCreatureDao(appDatabase: AppDatabase): CreatureDao {
         return appDatabase.creatureDao()
+    }
+
+    @Provides
+    fun provideConversationDao(appDatabase: AppDatabase): ConversationDao {
+        return appDatabase.conversationDao()
+    }
+
+    @Provides
+    fun provideIndexedItemDao(appDatabase: AppDatabase): IndexedItemDao {
+        return appDatabase.indexedItemDao()
     }
 }
