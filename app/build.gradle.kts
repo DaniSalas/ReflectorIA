@@ -44,6 +44,8 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.mlkit.genai.prompt)
     
     // Hilt for Dependency Injection
     implementation(libs.hilt.android)

@@ -7,17 +7,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
+import com.danielsalas.reflectorai.R
 
 @Composable
 fun PermissionScreen() {
     val context = LocalContext.current
     
     Column(modifier = Modifier.padding(16.dp).fillMaxSize()) {
-        Text("Permisos necesarios", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.permissions_title), style = MaterialTheme.typography.headlineMedium)
         Spacer(modifier = Modifier.height(16.dp))
-        Text("Para que ReflectorAI pueda actuar como tu reflejo y aprender de tus hábitos, necesitamos permiso para acceder a tus notificaciones.")
+        Text(stringResource(R.string.permissions_description))
         
         Spacer(modifier = Modifier.height(24.dp))
         
@@ -25,7 +26,7 @@ fun PermissionScreen() {
             val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
             context.startActivity(intent)
         }) {
-            Text("Conceder acceso a notificaciones")
+            Text(stringResource(R.string.permissions_notifications))
         }
     }
 }

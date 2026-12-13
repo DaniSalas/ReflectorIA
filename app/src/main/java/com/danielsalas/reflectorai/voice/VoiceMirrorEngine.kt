@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.danielsalas.reflectorai.util.AppLanguage
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.*
 import java.util.concurrent.atomic.AtomicBoolean
@@ -21,16 +22,30 @@ class VoiceMirrorEngine @Inject constructor(
 
     private var tts: TextToSpeech? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pendingUtterances = ArrayDeque<() -> Unit>()
+    private var isReady = false
+
     fun initialize(onInit: () -> Unit) {
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.getDefault()
+                setLanguage(AppLanguage.speechLocaleTag())
+                isReady = true
+                while (pendingUtterances.isNotEmpty()) pendingUtterances.removeFirst().invoke()
                 onInit()
             }
         }
     }
 
+    fun setLanguage(languageTag: String) {
+        val locale = if (languageTag.isBlank()) Locale.getDefault() else Locale.forLanguageTag(languageTag)
+        tts?.language = locale
+    }
+
     fun speak(text: String, pitch: Float = 1.0f, speed: Float = 1.0f) {
+        if (!isReady) {
+            pendingUtterances.addLast { speak(text, pitch, speed) }
+            return
+        }
         tts?.apply {
             setPitch(pitch)
             setSpeechRate(speed)
@@ -39,6 +54,10 @@ class VoiceMirrorEngine @Inject constructor(
     }
 
     fun speak(text: String, onDone: () -> Unit) {
+        if (!isReady) {
+            pendingUtterances.addLast { speak(text, onDone) }
+            return
+        }
         val engine = tts
         if (engine == null) {
             onDone()

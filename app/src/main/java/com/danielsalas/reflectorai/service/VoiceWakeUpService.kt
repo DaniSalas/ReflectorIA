@@ -17,17 +17,19 @@ import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.danielsalas.reflectorai.MainActivity
+import com.danielsalas.reflectorai.R
 import com.danielsalas.reflectorai.data.ConversationRepository
 import com.danielsalas.reflectorai.data.local.CreatureDao
+import com.danielsalas.reflectorai.util.AppLanguage
 import com.danielsalas.reflectorai.voice.VoiceMirrorEngine
+import com.danielsalas.reflectorai.voice.VoiceSessionState
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
@@ -36,25 +38,47 @@ class VoiceWakeUpService : Service() {
     @Inject lateinit var conversationRepository: ConversationRepository
     @Inject lateinit var creatureDao: CreatureDao
     @Inject lateinit var voiceEngine: VoiceMirrorEngine
+    @Inject lateinit var voiceSessionState: VoiceSessionState
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val handler = Handler(Looper.getMainLooper())
     private var speechRecognizer: SpeechRecognizer? = null
     private var listeningForConversation = false
     private var activationPhrase = "Hola Reflector"
+    private var retryAttempt = 0
+    private var suppressNextRecognitionError = false
+    private var listeningRunnable: Runnable? = null
+    private var activationPhraseLoaded = false
 
     override fun onCreate() {
         super.onCreate()
-        isRunning = true
         createNotificationChannel()
-        voiceEngine.initialize {}
+        serviceScope.launch {
+            creatureDao.getDna().collect { dna ->
+                activationPhrase = dna?.activationPhrase
+                    ?.takeIf { it.isNotBlank() } ?: "Hola Reflector"
+                activationPhraseLoaded = true
+                if (voiceSessionState.state.value.serviceRunning) scheduleListening(0)
+            }
+        }
+        serviceScope.launch {
+            voiceSessionState.speechRequests.collect { text ->
+                suppressNextRecognitionError = true
+                speechRecognizer?.cancel()
+                speakThenListen(text)
+                handler.postDelayed({ suppressNextRecognitionError = false }, CANCEL_ERROR_WINDOW_MS)
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            voiceSessionState.setError(null)
+            voiceSessionState.setRunning(false)
             stopSelf()
             return START_NOT_STICKY
         }
+        if (voiceSessionState.state.value.serviceRunning) return START_STICKY
 
         try {
             val notification = createNotification()
@@ -68,130 +92,221 @@ class VoiceWakeUpService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
         } catch (exception: SecurityException) {
-            Log.e(TAG, "No se pudo iniciar el servicio de voz; falta un permiso requerido.", exception)
+            Log.e(TAG, "No se pudo iniciar el servicio de voz.", exception)
+            voiceSessionState.setRunning(false)
+            voiceSessionState.setError(exception.message ?: getString(R.string.voice_permission_error))
             stopSelf()
             return START_NOT_STICKY
         }
 
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            Log.e(TAG, "No hay un servicio de reconocimiento de voz disponible en este dispositivo.")
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        if (speechRecognizer == null) {
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
-                recognizer.setRecognitionListener(createRecognitionListener())
-            }
-        }
-        serviceScope.launch {
-            activationPhrase = creatureDao.getDna().firstOrNull()?.activationPhrase
-                ?.takeIf { it.isNotBlank() } ?: activationPhrase
-            scheduleListening(0)
-        }
+        voiceSessionState.setRunning(true)
+        voiceSessionState.setError(null)
+        if (speechRecognizer == null) createSpeechRecognizer()
+        if (activationPhraseLoaded) scheduleListening(0)
         return START_STICKY
     }
 
     override fun onDestroy() {
-        isRunning = false
+        voiceSessionState.setRunning(false)
         handler.removeCallbacksAndMessages(null)
         speechRecognizer?.cancel()
         speechRecognizer?.destroy()
         speechRecognizer = null
-        voiceEngine.shutdown()
         serviceScope.cancel()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun createSpeechRecognizer() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceSessionState.setListening(false)
+            voiceSessionState.setError(getString(R.string.voice_error_unavailable))
+            scheduleListening(RECOGNIZER_RETRY_DELAY_MS)
+            return
+        }
+
+        speechRecognizer = try {
+            SpeechRecognizer.createSpeechRecognizer(this).also {
+                it.setRecognitionListener(createRecognitionListener())
+            }
+        } catch (exception: RuntimeException) {
+            Log.e(TAG, "No se pudo crear el reconocedor de voz.", exception)
+            voiceSessionState.setError(getString(R.string.voice_error_retry))
+            scheduleListening(nextRetryDelay())
+            null
+        }
+    }
+
     private fun createRecognitionListener() = object : RecognitionListener {
         override fun onResults(results: android.os.Bundle?) {
+            retryAttempt = 0
+            voiceSessionState.setError(null)
+            voiceSessionState.setListening(false)
             val phrase = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
                 ?.trim()
                 .orEmpty()
             if (phrase.isBlank()) {
+                voiceSessionState.setTranscript("")
                 scheduleListening(RETRY_DELAY_MS)
                 return
             }
 
+            voiceSessionState.setTranscript(phrase)
             if (!listeningForConversation) {
                 if (phrase.contains(activationPhrase, ignoreCase = true)) {
                     listeningForConversation = true
-                    speakThenListen("Hola, aquí estoy. ¿Qué tienes en mente?")
+                    voiceSessionState.setTranscript("")
+                    speakThenListen(getString(R.string.voice_greeting))
                 } else {
+                    voiceSessionState.setTranscript("")
                     scheduleListening(RETRY_DELAY_MS)
                 }
                 return
             }
 
-            if (phrase.contains("terminar conversación", ignoreCase = true) ||
-                phrase.contains("dejar de escuchar", ignoreCase = true)
-            ) {
+            if (isEndConversationCommand(phrase)) {
                 listeningForConversation = false
-                speakThenListen("De acuerdo. Volveré a escuchar la frase de activación.")
+                voiceSessionState.setTranscript("")
+                speakThenListen(getString(R.string.voice_farewell))
                 return
             }
 
             serviceScope.launch {
                 try {
                     val response = conversationRepository.sendMessage(phrase)
-                    speakThenListen(response)
+                    voiceSessionState.setTranscript("")
+                    voiceSessionState.requestSpeech(response)
                 } catch (exception: Exception) {
-                    Log.e(TAG, "No se pudo procesar el mensaje de voz.", exception)
-                    speakThenListen("No he podido procesar ese mensaje. Inténtalo de nuevo.")
+                    Log.e(TAG, "No se pudo guardar o responder al mensaje de voz.", exception)
+                    voiceSessionState.setError(exception.message ?: getString(R.string.voice_error_retry))
+                    voiceSessionState.requestSpeech(getString(R.string.voice_error_retry))
                 }
             }
         }
 
         override fun onError(error: Int) {
-            when (error) {
-                SpeechRecognizer.ERROR_NO_MATCH,
-                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> scheduleListening(RETRY_DELAY_MS)
-                SpeechRecognizer.ERROR_NETWORK -> scheduleListening(NETWORK_RETRY_DELAY_MS)
-                else -> {
-                    Log.e(TAG, "El reconocimiento de voz terminó con el error $error.")
-                    stopSelf()
-                }
+            if (suppressNextRecognitionError) {
+                suppressNextRecognitionError = false
+                return
+            }
+            voiceSessionState.setListening(false)
+            voiceSessionState.setTranscript("")
+            if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+            ) {
+                scheduleListening(RETRY_DELAY_MS)
+            } else {
+                Log.w(TAG, "Reconocimiento de voz temporalmente no disponible: $error")
+                voiceSessionState.setError(getString(R.string.voice_error_retry))
+                scheduleListening(nextRetryDelay())
             }
         }
 
-        override fun onReadyForSpeech(params: android.os.Bundle?) = Unit
-        override fun onBeginningOfSpeech() = Unit
+        override fun onReadyForSpeech(params: android.os.Bundle?) {
+            retryAttempt = 0
+            voiceSessionState.setError(null)
+            voiceSessionState.setListening(true)
+        }
+
+        override fun onBeginningOfSpeech() {
+            voiceSessionState.setTranscript("")
+        }
+
         override fun onRmsChanged(rmsdB: Float) = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
-        override fun onEndOfSpeech() = Unit
-        override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
+        override fun onEndOfSpeech() {
+            voiceSessionState.setListening(false)
+        }
+
+        override fun onPartialResults(partialResults: android.os.Bundle?) {
+            val transcript = partialResults
+                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull()
+                .orEmpty()
+            voiceSessionState.setTranscript(transcript)
+        }
+
         override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
     }
 
     private fun scheduleListening(delay: Long) {
-        handler.removeCallbacksAndMessages(null)
-        handler.postDelayed({
+        cancelScheduledListening()
+        if (!voiceSessionState.state.value.serviceRunning) return
+
+        val runnable = Runnable {
+            listeningRunnable = null
+            if (!voiceSessionState.state.value.serviceRunning) return@Runnable
+            if (speechRecognizer == null) createSpeechRecognizer()
+            val recognizer = speechRecognizer ?: return@Runnable
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, AppLanguage.speechLocaleTag())
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
             try {
-                speechRecognizer?.startListening(intent)
+                recognizer.startListening(intent)
             } catch (exception: RuntimeException) {
                 Log.e(TAG, "No se pudo iniciar el reconocimiento de voz.", exception)
-                stopSelf()
+                voiceSessionState.setListening(false)
+                voiceSessionState.setError(getString(R.string.voice_error_retry))
+                speechRecognizer?.destroy()
+                speechRecognizer = null
+                scheduleListening(nextRetryDelay())
             }
-        }, delay)
+        }
+        listeningRunnable = runnable
+        handler.postDelayed(runnable, delay)
     }
 
     private fun speakThenListen(text: String) {
+        cancelScheduledListening()
+        voiceSessionState.setListening(false)
         val resumed = AtomicBoolean(false)
         val resume = {
-            if (isRunning && resumed.compareAndSet(false, true)) scheduleListening(0)
+            if (voiceSessionState.state.value.serviceRunning &&
+                resumed.compareAndSet(false, true)
+            ) {
+                voiceSessionState.setTranscript("")
+                scheduleListening(0)
+            }
         }
         voiceEngine.speak(text, resume)
         handler.postDelayed(resume, SPEECH_FALLBACK_DELAY_MS)
+    }
+
+    private fun cancelScheduledListening() {
+        listeningRunnable?.let(handler::removeCallbacks)
+        listeningRunnable = null
+    }
+
+    private fun nextRetryDelay(): Long {
+        val delay = (INITIAL_RETRY_DELAY_MS shl retryAttempt.coerceAtMost(MAX_RETRY_SHIFT))
+            .coerceAtMost(MAX_RETRY_DELAY_MS)
+        retryAttempt++
+        return delay
+    }
+
+    private fun isEndConversationCommand(phrase: String): Boolean {
+        val endCommands = listOf(
+            "terminar conversacion",
+            "dejar de escuchar",
+            "stop listening",
+            "end conversation",
+            "arreter l'ecoute",
+            "termine la conversation",
+            "atura l'escolta",
+            "deixa d'escoltar",
+            "gesprach beenden",
+            "zuhoeren beenden",
+            "듣기 중지"
+        )
+        val normalizedPhrase = java.text.Normalizer.normalize(phrase.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace("\\p{Mn}+".toRegex(), "")
+        return endCommands.any { normalizedPhrase.contains(it, ignoreCase = true) }
     }
 
     private fun createNotification(): Notification {
@@ -209,11 +324,15 @@ class VoiceWakeUpService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("ReflectorAI")
-            .setContentText("Escuchando la frase de activación. Toca para detener.")
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.voice_notification_text))
             .setContentIntent(openApp)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Detener", stopService)
+            .addAction(
+                android.R.drawable.ic_media_pause,
+                getString(R.string.voice_notification_stop),
+                stopService
+            )
             .build()
     }
 
@@ -221,10 +340,10 @@ class VoiceWakeUpService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Escucha de voz",
+                getString(R.string.voice_notification_channel),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Indica cuándo ReflectorAI está escuchando el micrófono."
+                description = getString(R.string.voice_notification_text)
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
@@ -236,12 +355,12 @@ class VoiceWakeUpService : Service() {
         private const val CHANNEL_ID = "reflector_voice"
         private const val NOTIFICATION_ID = 41
         private const val RETRY_DELAY_MS = 500L
-        private const val NETWORK_RETRY_DELAY_MS = 5_000L
+        private const val RECOGNIZER_RETRY_DELAY_MS = 10_000L
+        private const val INITIAL_RETRY_DELAY_MS = 1_000L
+        private const val MAX_RETRY_DELAY_MS = 60_000L
+        private const val MAX_RETRY_SHIFT = 6
         private const val SPEECH_FALLBACK_DELAY_MS = 20_000L
+        private const val CANCEL_ERROR_WINDOW_MS = 1_000L
         private const val TAG = "VoiceWakeUpService"
-
-        @Volatile
-        var isRunning: Boolean = false
-            private set
     }
 }

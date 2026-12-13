@@ -10,6 +10,9 @@ interface ConversationDao {
     @Query("SELECT * FROM conversation_messages ORDER BY createdAt, id")
     fun observeMessages(): Flow<List<ConversationMessage>>
 
+    @Query("SELECT * FROM conversation_messages ORDER BY id DESC LIMIT :limit")
+    suspend fun getRecentMessages(limit: Int): List<ConversationMessage>
+
     @Insert
     suspend fun insert(message: ConversationMessage)
 
