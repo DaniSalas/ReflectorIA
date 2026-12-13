@@ -1,6 +1,7 @@
 package com.danielsalas.reflectorai.ai.response
 
 import com.danielsalas.reflectorai.data.local.CreatureDNA
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
