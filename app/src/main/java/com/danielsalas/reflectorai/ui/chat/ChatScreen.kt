@@ -197,6 +197,12 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel()) {
                     viewModel.executeAssistantAction(action)
                 }
             }
+            is AssistantAction.ReadEmails,
+            is AssistantAction.BookRestaurant,
+            is AssistantAction.BuyTickets -> {
+                processingAssistantActionId = action.id
+                viewModel.executeAssistantAction(action)
+            }
         }
     }
 

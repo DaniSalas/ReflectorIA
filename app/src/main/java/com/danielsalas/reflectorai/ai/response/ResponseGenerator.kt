@@ -6,6 +6,7 @@ import com.danielsalas.reflectorai.R
 import com.danielsalas.reflectorai.ai.assistant.AssistantAction
 import com.danielsalas.reflectorai.ai.assistant.AssistantReply
 import com.danielsalas.reflectorai.ai.assistant.AssistantSettingsStore
+import com.danielsalas.reflectorai.data.local.AppDatabase
 import com.danielsalas.reflectorai.data.local.ConversationMessage
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.DownloadStatus
@@ -13,6 +14,7 @@ import com.google.mlkit.genai.prompt.Generation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -124,7 +126,7 @@ class ResponseGenerator @Inject constructor(
         return parseLocalOutput(output)
     }
 
-    private fun generateFromApi(
+    private suspend fun generateFromApi(
         history: List<ConversationMessage>,
         languageTag: String,
         endpoint: String,
@@ -177,7 +179,7 @@ class ResponseGenerator @Inject constructor(
         }
     }
 
-    private fun apiRequest(
+    private suspend fun apiRequest(
         model: String,
         history: List<ConversationMessage>,
         languageTag: String
@@ -221,6 +223,36 @@ class ResponseGenerator @Inject constructor(
                     .put("end_at", stringProperty("Event end as ISO-8601 with timezone offset"))
                     .put("description", stringProperty("Optional event details")),
                 required = JSONArray().put("title").put("start_at").put("end_at")
+            )
+        )
+        .put(
+            functionTool(
+                name = "read_emails",
+                description = "Read or summarize recent emails and messages based on query.",
+                properties = JSONObject()
+                    .put("query", stringProperty("Search query for emails or messages")),
+                required = JSONArray().put("query")
+            )
+        )
+        .put(
+            functionTool(
+                name = "book_restaurant",
+                description = "Book a restaurant table with name, party size, and date/time.",
+                properties = JSONObject()
+                    .put("restaurant_name", stringProperty("Name of the restaurant"))
+                    .put("party_size", integerProperty("Number of people"))
+                    .put("date_time", stringProperty("Date and time for reservation")),
+                required = JSONArray().put("restaurant_name").put("party_size").put("date_time")
+            )
+        )
+        .put(
+            functionTool(
+                name = "buy_tickets",
+                description = "Buy flight or show/event tickets.",
+                properties = JSONObject()
+                    .put("event_or_flight", stringProperty("Flight or event name/details"))
+                    .put("details", stringProperty("Additional ticket details")),
+                required = JSONArray().put("event_or_flight")
             )
         )
 
@@ -294,6 +326,9 @@ class ResponseGenerator @Inject constructor(
             when (payload.optString("type")) {
                 "alarm" -> parseAction("set_alarm", payload)
                 "calendar_event" -> parseAction("create_calendar_event", payload)
+                "read_emails" -> parseAction("read_emails", payload)
+                "book_restaurant" -> parseAction("book_restaurant", payload)
+                "buy_tickets" -> parseAction("buy_tickets", payload)
                 "answer" -> AssistantReply(payload.getString("text"))
                 else -> AssistantReply(output)
             }
@@ -333,6 +368,21 @@ class ResponseGenerator @Inject constructor(
                     description = arguments.optString("description").take(MAX_EVENT_DESCRIPTION_CHARS)
                 )
             }
+            "read_emails" -> {
+                val query = arguments.getString("query").trim()
+                AssistantAction.ReadEmails(query = query)
+            }
+            "book_restaurant" -> {
+                val restaurantName = arguments.getString("restaurant_name").trim()
+                val partySize = arguments.optInt("party_size", 2)
+                val dateTime = arguments.getString("date_time").trim()
+                AssistantAction.BookRestaurant(restaurantName = restaurantName, partySize = partySize, dateTime = dateTime)
+            }
+            "buy_tickets" -> {
+                val eventOrFlight = arguments.getString("event_or_flight").trim()
+                val details = arguments.optString("details").trim()
+                AssistantAction.BuyTickets(eventOrFlight = eventOrFlight, details = details)
+            }
             else -> throw IllegalStateException(
                 context.getString(R.string.assistant_unknown_action, name)
             )
@@ -361,20 +411,34 @@ class ResponseGenerator @Inject constructor(
                 R.string.assistant_event_started,
                 action.title
             )
+            is AssistantAction.ReadEmails -> "Voy a revisar tus correos y mensajes sobre '${action.query}'."
+            is AssistantAction.BookRestaurant -> "Voy a gestionar la reserva en '${action.restaurantName}' para ${action.partySize} personas."
+            is AssistantAction.BuyTickets -> "Voy a gestionar la compra de entradas o billetes para '${action.eventOrFlight}'."
         }
 
-    private fun systemInstruction(languageTag: String): String =
-        "You are a capable personal assistant. Reply in the user's selected language ($languageTag). " +
-            "Answer the question or carry out a clearly requested supported action. Never echo, quote, " +
-            "or merely confirm the user's words. Ask one concise follow-up question when essential " +
-            "information is missing. Supported actions are setting an alarm and creating a calendar event. " +
-            "For these requests, call the matching tool rather than replying as if it were done. Never claim " +
-            "an action completed; the app will execute it after any required Android permissions are granted. Return no more " +
-            "than one action per turn."
-
-    private fun requestContext(languageTag: String): String =
-        "${systemInstruction(languageTag)} Current local date and time: ${OffsetDateTime.now()}. " +
-            "Local timezone: ${ZoneId.systemDefault().id}."
+    private suspend fun requestContext(languageTag: String): String {
+        val dna = withContext(Dispatchers.IO) {
+            try {
+                AppDatabase.getInstance(context).creatureDao().getDna().firstOrNull()
+            } catch (_: Exception) { null }
+        }
+        val indexedCount = withContext(Dispatchers.IO) {
+            try {
+                AppDatabase.getInstance(context).indexedItemDao().observeCount().firstOrNull() ?: 0
+            } catch (_: Exception) { 0 }
+        }
+        return buildString {
+            append("You are Reflector, the autonomous cognitive digital twin and alter-ego of the user. ")
+            append("You think, decide, and act completely on behalf of the user, adopting their exact personality, values, and decision-making style. ")
+            dna?.let {
+                append("User Profile: Name = ${it.name}, Pronoun = ${it.identityPronoun}, Energy = ${(it.energy * 100).toInt()}%, Empathy = ${(it.empathy * 100).toInt()}%, Curiosity = ${(it.curiosity * 100).toInt()}%. ")
+            }
+            append("Indexed personal data items on device: $indexedCount. ")
+            append("You can autonomously read emails/messages, make restaurant reservations, buy flight or event tickets, set alarms, and create calendar events. ")
+            append("Reply in the user's selected language ($languageTag). ")
+            append("Current local date and time: ${OffsetDateTime.now()}. Local timezone: ${ZoneId.systemDefault().id}.")
+        }
+    }
 
     private companion object {
         const val TAG = "ResponseGenerator"

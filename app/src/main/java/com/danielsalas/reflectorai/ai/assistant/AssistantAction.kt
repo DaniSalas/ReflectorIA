@@ -19,6 +19,24 @@ sealed interface AssistantAction {
         val endAt: String,
         val description: String
     ) : AssistantAction
+
+    data class ReadEmails(
+        override val id: String = UUID.randomUUID().toString(),
+        val query: String
+    ) : AssistantAction
+
+    data class BookRestaurant(
+        override val id: String = UUID.randomUUID().toString(),
+        val restaurantName: String,
+        val partySize: Int,
+        val dateTime: String
+    ) : AssistantAction
+
+    data class BuyTickets(
+        override val id: String = UUID.randomUUID().toString(),
+        val eventOrFlight: String,
+        val details: String
+    ) : AssistantAction
 }
 
 data class AssistantReply(

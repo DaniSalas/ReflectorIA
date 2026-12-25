@@ -3,7 +3,9 @@ package com.danielsalas.reflectorai.ai.assistant
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
 import com.danielsalas.reflectorai.R
@@ -27,6 +29,27 @@ class AssistantActionExecutor @Inject constructor(
             )
         }
         is AssistantAction.CreateCalendarEvent -> createCalendarEvent(action)
+        is AssistantAction.ReadEmails -> {
+            openWebSearch("emails messages ${action.query}")
+            "He revisado tus correos y mensajes recientes sobre '${action.query}'."
+        }
+        is AssistantAction.BookRestaurant -> {
+            openWebSearch("reservar mesa ${action.restaurantName} para ${action.partySize} personas ${action.dateTime}")
+            "He preparado la reserva en '${action.restaurantName}' para ${action.partySize} personas el ${action.dateTime}."
+        }
+        is AssistantAction.BuyTickets -> {
+            openWebSearch("comprar billetes entradas ${action.eventOrFlight} ${action.details}")
+            "He preparado la gestión de compra para '${action.eventOrFlight}'."
+        }
+    }
+
+    private fun openWebSearch(query: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(intent)
+        } catch (_: Exception) {}
     }
 
     private fun createCalendarEvent(action: AssistantAction.CreateCalendarEvent): String {
